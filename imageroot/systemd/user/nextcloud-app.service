@@ -10,6 +10,8 @@ Environment=PODMAN_SYSTEMD_UNIT=%n
 EnvironmentFile=%E/state/environment
 Restart=always
 TimeoutStopSec=90
+# Major upgrades run occ upgrade in the entrypoint, it can take many minutes
+TimeoutStartSec=30min
 ExecStartPre=/bin/rm -f %t/nextcloud-app.pid %t/nextcloud-app.ctr-id
 ExecStartPre=-runagent discover-smarthost
 ExecStartPost=runagent wait-startup

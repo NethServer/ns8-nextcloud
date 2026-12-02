@@ -10,22 +10,25 @@ import json
 import time
 import subprocess
 
-def occ(args):
+def occ(args, timeout=None):
     cmd = ['podman', 'exec', '--user', 'www-data', 'nextcloud-app', 'php', './occ']
-    p = subprocess.run(cmd + args, capture_output=True)
+    p = subprocess.run(cmd + args, capture_output=True, timeout=timeout)
     return (p.returncode, p.stdout)
 
-# wait after nextcloud-app is ready
-max_tries = 60
+# Stay below TimeoutStartSec=30min of nextcloud-app.service, so we log the failure
+deadline = time.monotonic() + 25 * 60
 i = 0
-while i < max_tries:
+while time.monotonic() < deadline:
     i = i+1
-    try:
+    if i == 1 or i % 30 == 0:
         print(f"wait-startup: waiting for nextcloud-app ({i})", file=sys.stderr)
-        ret, out = occ(["status", "--output", "json"])
-        status = json.loads(out)
-        if status["installed"]:
-            break
-    except Exception as e:
-        continue
+    try:
+        ret, out = occ(["status", "--output", "json"], timeout=max(1, min(60, deadline - time.monotonic())))
+        if json.loads(out)["installed"]:
+            sys.exit(0)
+    except Exception:
+        pass
     time.sleep(1)
+
+print("wait-startup: timeout waiting for nextcloud-app to be installed", file=sys.stderr)
+sys.exit(1)
