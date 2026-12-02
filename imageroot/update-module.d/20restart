@@ -23,3 +23,32 @@
 systemctl --user try-restart nextcloud.service nextcloud-redis.service nextcloud-db.service nextcloud-app.service nextcloud-nginx.service nextcloud-notify_push.service
 echo "20restart: waiting for nextcloud-app entrypoint to complete (nextcloud-init-sync.lock)" >&2
 podman exec nextcloud-app flock nextcloud-init-sync.lock true || true # wait occ upgrade
+
+if ! systemctl --user is-active -q nextcloud-app.service; then
+    echo "20restart: nextcloud-app is not running, upgrade check skipped" >&2
+    exit 0
+fi
+
+# installed=true is not enough: the upgrade can still be pending or half done.
+# The entrypoint may not hold the lock yet when flock runs: retry before failing.
+ready=
+for i in $(seq 30); do
+    podman exec nextcloud-app flock nextcloud-init-sync.lock true 2>/dev/null || :
+    if podman exec --user www-data nextcloud-app php ./occ status -e >/dev/null 2>&1; then
+        ready=1
+        break
+    fi
+    sleep 2
+done
+
+if [ -z "$ready" ]; then
+    echo "<3>20restart: Nextcloud is not ready after the update, do not run the next update" >&2
+    podman exec --user www-data nextcloud-app php ./occ status --output json >&2 || :
+    echo "<3>20restart: config.php version: $(podman exec --user www-data nextcloud-app php ./occ config:system:get version 2>/dev/null)" >&2
+    echo "set-status validation-failed" >&"${AGENT_COMFD}"
+    exit 1
+fi
+
+# They may have run as no-ops while occ upgrade held maintenance mode
+setup-smtp
+setup-ldap
