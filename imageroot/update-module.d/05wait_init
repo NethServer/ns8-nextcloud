@@ -1,0 +1,13 @@
+#!/bin/bash
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+exec 1>&2
+
+# The previous update may have left occ upgrade running: restarting now would kill it.
+# No unit state check: during an upgrade the unit can still be "activating".
+echo "05wait_init: waiting for a running Nextcloud init or upgrade (nextcloud-init-sync.lock)"
+podman exec nextcloud-app flock nextcloud-init-sync.lock true || :
