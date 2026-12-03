@@ -24,8 +24,9 @@ systemctl --user try-restart nextcloud.service nextcloud-redis.service nextcloud
 echo "20restart: waiting for nextcloud-app entrypoint to complete (nextcloud-init-sync.lock)" >&2
 podman exec nextcloud-app flock nextcloud-init-sync.lock true || true # wait occ upgrade
 
-if ! systemctl --user is-active -q nextcloud-app.service; then
-    echo "20restart: nextcloud-app is not running, upgrade check skipped" >&2
+# Only a stopped unit skips the check: "activating" or "failed" can hide a broken upgrade
+if [ "$(systemctl --user show -p ActiveState --value nextcloud-app.service)" = "inactive" ]; then
+    echo "20restart: nextcloud-app is stopped, upgrade check skipped" >&2
     exit 0
 fi
 
